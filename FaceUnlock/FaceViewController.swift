@@ -280,4 +280,3 @@ final class FaceViewController: UIViewController, AVCaptureVideoDataOutputSample
         }
     }
 }
-}
