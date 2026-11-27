@@ -216,7 +216,7 @@ final class FaceViewController: UIViewController, AVCaptureVideoDataOutputSample
                         self.statusLabel.text = "Face recognized ✓\nDemo complete. Swipe up manually if you wish; iOS lock remains unchanged."
                     }
                 } else {
-                    DispatchQueue.main.async { self.statusLabel.text = "Not matched. Distance: \\(String(format: "%.3f", bestDistance)) / limit 1.000. Saved samples: \\(savedSamples.count). Keep your face centered and try again." }
+                    DispatchQueue.main.async { self.statusLabel.text = "Not matched. Distance: \(String(format: "%.3f", bestDistance)) / limit 1.000. Saved samples: \(savedSamples.count). Keep your face centered and try again." }
                 }
             }
         } catch {
