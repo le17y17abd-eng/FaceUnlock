@@ -15,6 +15,7 @@ final class FaceViewController: UIViewController, AVCaptureVideoDataOutputSample
     private var isRecognizing = false
     private var lastAnalysis = Date.distantPast
     private var enrollmentSamples: [VNFeaturePrintObservation] = []
+    private var enrollmentFrameCount = 0
     private let templateURL = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         .appendingPathComponent("face-template.data")
 
@@ -133,6 +134,8 @@ final class FaceViewController: UIViewController, AVCaptureVideoDataOutputSample
 
     @objc private func enroll() {
         enrollmentSamples.removeAll()
+        enrollmentFrameCount = 0
+        lastAnalysis = .distantPast
         isEnrolling = true
         isRecognizing = false
         statusLabel.text = "Look straight at the camera and hold still… (1/3)"
@@ -143,54 +146,81 @@ final class FaceViewController: UIViewController, AVCaptureVideoDataOutputSample
             statusLabel.text = "Enroll your face first."
             return
         }
+        lastAnalysis = .distantPast
         isRecognizing = true
         isEnrolling = false
         statusLabel.text = "Looking for your face…"
     }
 
     func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
-        guard isEnrolling || isRecognizing, Date().timeIntervalSince(lastAnalysis) > 1.0,
+        guard isEnrolling || isRecognizing,
+              Date().timeIntervalSince(lastAnalysis) > 1.0,
               let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
         lastAnalysis = Date()
+
+        // Try each supported camera-buffer orientation. This avoids comparing
+        // feature prints made from differently oriented front-camera frames.
         let orientations: [CGImagePropertyOrientation] = [.leftMirrored, .rightMirrored, .up, .down, .left, .right]
-        var detectedFace: VNFaceObservation?
-        var detectedOrientation: CGImagePropertyOrientation = .leftMirrored
+        var currentPrints: [VNFeaturePrintObservation] = []
+
         do {
             for orientation in orientations {
-                let request = VNDetectFaceRectanglesRequest()
-                try VNImageRequestHandler(cvPixelBuffer: pixelBuffer, orientation: orientation).perform([request])
-                if let face = request.results?.first {
-                    detectedFace = face
-                    detectedOrientation = orientation
-                    break
+                let handler = VNImageRequestHandler(cvPixelBuffer: pixelBuffer, orientation: orientation)
+                let faceRequest = VNDetectFaceRectanglesRequest()
+                try handler.perform([faceRequest])
+                guard let face = faceRequest.results?.first else { continue }
+
+                // Expand the detected face box slightly, make it square, and
+                // clamp it to the image bounds so the feature request sees a
+                // consistent face-centered crop instead of the whole frame.
+                let box = face.boundingBox
+                let side = max(box.width, box.height) * 1.35
+                let centerX = box.midX
+                let centerY = box.midY
+                let minX = max(0.0, centerX - side / 2.0)
+                let minY = max(0.0, centerY - side / 2.0)
+                let maxX = min(1.0, centerX + side / 2.0)
+                let maxY = min(1.0, centerY + side / 2.0)
+                guard maxX > minX, maxY > minY else { continue }
+
+                let featureRequest = VNGenerateImageFeaturePrintRequest()
+                featureRequest.regionOfInterest = CGRect(x: minX, y: minY, width: maxX - minX, height: maxY - minY)
+                featureRequest.imageCropAndScaleOption = .scaleFill
+                try handler.perform([featureRequest])
+                if let observation = featureRequest.results?.first {
+                    currentPrints.append(observation)
                 }
             }
-            guard let face = detectedFace else {
-                DispatchQueue.main.async { self.statusLabel.text = "No face detected. Center your full face in the frame and improve lighting." }
+
+            guard !currentPrints.isEmpty else {
+                DispatchQueue.main.async {
+                    self.statusLabel.text = "No face detected. Center your full face in the frame and improve lighting."
+                }
                 return
             }
-            let featureRequest = VNGenerateImageFeaturePrintRequest()
-            featureRequest.regionOfInterest = face.boundingBox
-            try VNImageRequestHandler(cvPixelBuffer: pixelBuffer, orientation: detectedOrientation).perform([featureRequest])
-            guard let observation = featureRequest.results?.first else { return }
 
             if isEnrolling {
-                enrollmentSamples.append(observation)
-                let sampleCount = enrollmentSamples.count
-                if sampleCount < 3 {
+                enrollmentSamples.append(contentsOf: currentPrints)
+                enrollmentFrameCount += 1
+                let frameCount = enrollmentFrameCount
+
+                if frameCount < 3 {
                     DispatchQueue.main.async {
-                        self.statusLabel.text = "Keep your face steady… (\(sampleCount + 1)/3)"
+                        self.statusLabel.text = "Keep your face steady… (\(frameCount + 1)/3)"
                     }
                     return
                 }
+
                 let data = try NSKeyedArchiver.archivedData(withRootObject: enrollmentSamples, requiringSecureCoding: false)
                 try FileManager.default.createDirectory(at: templateURL.deletingLastPathComponent(), withIntermediateDirectories: true)
                 try data.write(to: templateURL, options: .atomic)
+                let savedCount = enrollmentSamples.count
                 enrollmentSamples.removeAll()
+                enrollmentFrameCount = 0
                 isEnrolling = false
                 DispatchQueue.main.async {
                     self.recognizeButton.isEnabled = true
-                    self.statusLabel.text = "Face enrolled on this device. Tap Recognize me to test."
+                    self.statusLabel.text = "Face enrolled using normalized face crops (\(savedCount) templates). Tap Recognize me to test."
                 }
             } else if isRecognizing {
                 let data = try Data(contentsOf: templateURL)
@@ -201,26 +231,36 @@ final class FaceViewController: UIViewController, AVCaptureVideoDataOutputSample
                 } else if let single = decoded as? VNFeaturePrintObservation {
                     savedSamples = [single]
                 } else {
-                    DispatchQueue.main.async { self.statusLabel.text = "Saved face data could not be read. Enroll again." }
+                    DispatchQueue.main.async {
+                        self.statusLabel.text = "Saved face data could not be read. Enroll again."
+                    }
                     return
                 }
+
                 var bestDistance = Float.greatestFiniteMagnitude
-                for saved in savedSamples {
-                    var distance: Float = 0
-                    try observation.computeDistance(&distance, to: saved)
-                    bestDistance = min(bestDistance, distance)
+                for current in currentPrints {
+                    for saved in savedSamples {
+                        var distance: Float = 0
+                        try current.computeDistance(&distance, to: saved)
+                        bestDistance = min(bestDistance, distance)
+                    }
                 }
+
                 if bestDistance < 1.0 {
                     isRecognizing = false
                     DispatchQueue.main.async {
                         self.statusLabel.text = "Face recognized ✓\nDemo complete. Swipe up manually if you wish; iOS lock remains unchanged."
                     }
                 } else {
-                    DispatchQueue.main.async { self.statusLabel.text = "Not matched. Distance: \(String(format: "%.3f", bestDistance)) / limit 1.000. Saved samples: \(savedSamples.count). Keep your face centered and try again." }
+                    DispatchQueue.main.async {
+                        self.statusLabel.text = "Not matched. Distance: \(String(format: "%.3f", bestDistance)) / limit 1.000. Templates: \(savedSamples.count). Keep your face centered and try again."
+                    }
                 }
             }
         } catch {
-            DispatchQueue.main.async { self.statusLabel.text = "Recognition error: \\(error.localizedDescription)" }
+            DispatchQueue.main.async {
+                self.statusLabel.text = "Recognition error: \(error.localizedDescription)"
+            }
         }
     }
 }
