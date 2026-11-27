@@ -262,7 +262,7 @@ final class FaceViewController: UIViewController, AVCaptureVideoDataOutputSample
         return normalized(nose) + normalized(lips)
     }
 
-    // MARK: - Face ID Style Success Sound
+    // MARK: - Soft Success Sound
 
     private func playSuccessEffects() {
         let feedback = UINotificationFeedbackGenerator()
@@ -323,7 +323,7 @@ final class FaceViewController: UIViewController, AVCaptureVideoDataOutputSample
             successEngine = engine
 
             DispatchQueue.main.asyncAfter(
-                deadline: .now() + 0.7
+                deadline: .now() + 0.85
             ) { [weak self] in
                 self?.successEngine?.stop()
                 self?.successEngine = nil
@@ -674,45 +674,63 @@ final class FaceViewController: UIViewController, AVCaptureVideoDataOutputSample
     }
 }
 
-// MARK: - Original Success Tone Generator
+// MARK: - Soft Original Success Tone Generator
 
 private final class SuccessToneState {
+
     private let sampleRate: Double
     private var frame: Int = 0
-    private var phase = 0.0
 
     init(sampleRate: Double) {
         self.sampleRate = sampleRate
     }
 
     func nextSample() -> Float {
+
         let time = Double(frame) / sampleRate
-        let duration = 0.55
+        let duration = 0.72
 
         if time >= duration {
             frame += 1
             return 0
         }
 
-        let frequency: Double
+        let frequencies: [(Double, Double)] = [
+            (659.25, 0.0),
+            (880.00, 0.12),
+            (1174.66, 0.30)
+        ]
 
-        if time < 0.16 {
-            frequency = 880
-        } else if time < 0.36 {
-            frequency = 1174.66
-        } else {
-            frequency = 1318.51
+        var sample = 0.0
+
+        for (frequency, start) in frequencies {
+
+            let localTime = time - start
+
+            if localTime >= 0 && localTime < 0.42 {
+
+                let attack = min(1.0, localTime / 0.025)
+
+                let release = min(
+                    1.0,
+                    (0.42 - localTime) / 0.16
+                )
+
+                let envelope = attack * release
+
+                sample += sin(
+                    2.0 * Double.pi * frequency * localTime
+                ) * 0.12 * envelope
+            }
         }
 
-        let attack = min(1.0, time / 0.015)
-        let release = min(1.0, max(0.0, (duration - time) / 0.12))
-        let envelope = attack * release
+        let fadeOut = min(
+            1.0,
+            max(0.0, (duration - time) / 0.12)
+        )
 
-        let sample = sin(phase) * 0.20 * envelope
-
-        phase += 2.0 * Double.pi * frequency / sampleRate
         frame += 1
 
-        return Float(sample)
+        return Float(sample * fadeOut)
     }
 }
