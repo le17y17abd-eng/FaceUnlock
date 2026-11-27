@@ -152,66 +152,85 @@ final class FaceViewController: UIViewController, AVCaptureVideoDataOutputSample
         statusLabel.text = "Looking for your face…"
     }
 
+    private func center(of region: VNFaceLandmarkRegion2D?) -> CGPoint? {
+        guard let points = region?.normalizedPoints, !points.isEmpty else { return nil }
+        let sum = points.reduce(CGPoint.zero) { partial, point in
+            CGPoint(x: partial.x + CGFloat(point.x), y: partial.y + CGFloat(point.y))
+        }
+        return CGPoint(x: sum.x / CGFloat(points.count), y: sum.y / CGFloat(points.count))
+    }
+
+    private func makeLandmarkTemplate(from face: VNFaceObservation) -> [Double]? {
+        guard let landmarks = face.landmarks,
+              let leftEye = center(of: landmarks.leftEye),
+              let rightEye = center(of: landmarks.rightEye),
+              let nose = center(of: landmarks.nose),
+              let lips = center(of: landmarks.outerLips) else { return nil }
+
+        let dx = rightEye.x - leftEye.x
+        let dy = rightEye.y - leftEye.y
+        let eyeDistance = hypot(dx, dy)
+        guard eyeDistance > 0.01 else { return nil }
+
+        // Express nose and mouth positions in an eye-aligned coordinate
+        // system. This reduces sensitivity to face size, position and tilt.
+        let ux = dx / eyeDistance
+        let uy = dy / eyeDistance
+        let vx = -uy
+        let vy = ux
+
+        func normalized(_ point: CGPoint) -> [Double] {
+            let px = point.x - leftEye.x
+            let py = point.y - leftEye.y
+            return [
+                Double((px * ux + py * uy) / eyeDistance),
+                Double((px * vx + py * vy) / eyeDistance)
+            ]
+        }
+
+        return normalized(nose) + normalized(lips)
+    }
+
     func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
         guard isEnrolling || isRecognizing,
               Date().timeIntervalSince(lastAnalysis) > 1.0,
               let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
         lastAnalysis = Date()
 
-        // Try each supported camera-buffer orientation. This avoids comparing
-        // feature prints made from differently oriented front-camera frames.
         let orientations: [CGImagePropertyOrientation] = [.leftMirrored, .rightMirrored, .up, .down, .left, .right]
-        var currentPrints: [VNFeaturePrintObservation] = []
+        var currentTemplates: [[Double]] = []
 
         do {
             for orientation in orientations {
                 let handler = VNImageRequestHandler(cvPixelBuffer: pixelBuffer, orientation: orientation)
-                let faceRequest = VNDetectFaceRectanglesRequest()
-                try handler.perform([faceRequest])
-                guard let face = faceRequest.results?.first else { continue }
-
-                // Expand the detected face box slightly, make it square, and
-                // clamp it to the image bounds so the feature request sees a
-                // consistent face-centered crop instead of the whole frame.
-                let box = face.boundingBox
-                let side = max(box.width, box.height) * 1.35
-                let centerX = box.midX
-                let centerY = box.midY
-                let minX = max(0.0, centerX - side / 2.0)
-                let minY = max(0.0, centerY - side / 2.0)
-                let maxX = min(1.0, centerX + side / 2.0)
-                let maxY = min(1.0, centerY + side / 2.0)
-                guard maxX > minX, maxY > minY else { continue }
-
-                let featureRequest = VNGenerateImageFeaturePrintRequest()
-                featureRequest.regionOfInterest = CGRect(x: minX, y: minY, width: maxX - minX, height: maxY - minY)
-                featureRequest.imageCropAndScaleOption = .scaleFill
-                try handler.perform([featureRequest])
-                if let observation = featureRequest.results?.first {
-                    currentPrints.append(observation)
-                }
+                let request = VNDetectFaceLandmarksRequest()
+                try handler.perform([request])
+                guard let face = request.results?.first,
+                      let template = makeLandmarkTemplate(from: face) else { continue }
+                currentTemplates.append(template)
+                break
             }
 
-            guard !currentPrints.isEmpty else {
+            guard let current = currentTemplates.first else {
                 DispatchQueue.main.async {
-                    self.statusLabel.text = "No face detected. Center your full face in the frame and improve lighting."
+                    self.statusLabel.text = "No usable face landmarks. Center your full face and improve lighting."
                 }
                 return
             }
 
             if isEnrolling {
-                enrollmentSamples.append(contentsOf: currentPrints)
+                enrollmentSamples.append(current)
                 enrollmentFrameCount += 1
                 let frameCount = enrollmentFrameCount
 
-                if frameCount < 3 {
+                if frameCount < 5 {
                     DispatchQueue.main.async {
-                        self.statusLabel.text = "Keep your face steady… (\(frameCount + 1)/3)"
+                        self.statusLabel.text = "Hold still while landmarks are captured… (\(frameCount + 1)/5)"
                     }
                     return
                 }
 
-                let data = try NSKeyedArchiver.archivedData(withRootObject: enrollmentSamples, requiringSecureCoding: false)
+                let data = try JSONEncoder().encode(enrollmentSamples)
                 try FileManager.default.createDirectory(at: templateURL.deletingLastPathComponent(), withIntermediateDirectories: true)
                 try data.write(to: templateURL, options: .atomic)
                 let savedCount = enrollmentSamples.count
@@ -220,47 +239,45 @@ final class FaceViewController: UIViewController, AVCaptureVideoDataOutputSample
                 isEnrolling = false
                 DispatchQueue.main.async {
                     self.recognizeButton.isEnabled = true
-                    self.statusLabel.text = "Face enrolled using normalized face crops (\(savedCount) templates). Tap Recognize me to test."
+                    self.statusLabel.text = "Face landmarks enrolled (\(savedCount) samples). Tap Recognize me to test."
                 }
             } else if isRecognizing {
                 let data = try Data(contentsOf: templateURL)
-                let decoded = try NSKeyedUnarchiver.unarchiveTopLevelObjectWithData(data)
-                let savedSamples: [VNFeaturePrintObservation]
-                if let samples = decoded as? [VNFeaturePrintObservation] {
-                    savedSamples = samples
-                } else if let single = decoded as? VNFeaturePrintObservation {
-                    savedSamples = [single]
-                } else {
+                let savedSamples = try JSONDecoder().decode([[Double]].self, from: data)
+                guard let first = savedSamples.first, first.count == current.count else {
                     DispatchQueue.main.async {
-                        self.statusLabel.text = "Saved face data could not be read. Enroll again."
+                        self.statusLabel.text = "Saved template format is old or invalid. Enroll your face again."
                     }
                     return
                 }
 
-                var bestDistance = Float.greatestFiniteMagnitude
-                for current in currentPrints {
-                    for saved in savedSamples {
-                        var distance: Float = 0
-                        try current.computeDistance(&distance, to: saved)
-                        bestDistance = min(bestDistance, distance)
+                var bestDistance = Double.greatestFiniteMagnitude
+                for saved in savedSamples where saved.count == current.count {
+                    let squared = zip(current, saved).reduce(0.0) { partial, pair in
+                        let delta = pair.0 - pair.1
+                        return partial + delta * delta
                     }
+                    bestDistance = min(bestDistance, sqrt(squared / Double(current.count)))
                 }
 
-                if bestDistance < 1.0 {
+                // This is a demo threshold only, not a secure biometric decision.
+                let demoLimit = 0.12
+                if bestDistance < demoLimit {
                     isRecognizing = false
                     DispatchQueue.main.async {
-                        self.statusLabel.text = "Face recognized ✓\nDemo complete. Swipe up manually if you wish; iOS lock remains unchanged."
+                        self.statusLabel.text = "Face landmarks matched ✓\nDemo complete. Swipe up manually if you wish; iOS lock remains unchanged."
                     }
                 } else {
                     DispatchQueue.main.async {
-                        self.statusLabel.text = "Not matched. Distance: \(String(format: "%.3f", bestDistance)) / limit 1.000. Templates: \(savedSamples.count). Keep your face centered and try again."
+                        self.statusLabel.text = "Landmarks not matched. Distance: \(String(format: "%.4f", bestDistance)) / demo limit \(String(format: "%.2f", demoLimit)). Samples: \(savedSamples.count). Try again in steady, even lighting."
                     }
                 }
             }
         } catch {
             DispatchQueue.main.async {
-                self.statusLabel.text = "Recognition error: \(error.localizedDescription)"
+                self.statusLabel.text = "Landmark recognition error: \(error.localizedDescription)"
             }
         }
     }
+}
 }
