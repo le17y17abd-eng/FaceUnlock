@@ -15,6 +15,7 @@ final class FaceViewController: UIViewController, AVCaptureVideoDataOutputSample
     private var isRecognizing = false
     private var lastAnalysis = Date.distantPast
     private var enrollmentSamples: [[Double]] = []
+    private var lockScreenView: UIView?
     private var enrollmentFrameCount = 0
     private let templateURL = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         .appendingPathComponent("face-template.data")
@@ -191,6 +192,106 @@ final class FaceViewController: UIViewController, AVCaptureVideoDataOutputSample
         return normalized(nose) + normalized(lips)
     }
 
+    private func showDemoLockScreen() {
+        guard lockScreenView == nil else { return }
+
+        let overlay = UIView()
+        overlay.translatesAutoresizingMaskIntoConstraints = false
+        overlay.backgroundColor = UIColor(red: 0.035, green: 0.055, blue: 0.10, alpha: 0.98)
+        overlay.alpha = 0
+        view.addSubview(overlay)
+        NSLayoutConstraint.activate([
+            overlay.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            overlay.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            overlay.topAnchor.constraint(equalTo: view.topAnchor),
+            overlay.bottomAnchor.constraint(equalTo: view.bottomAnchor)
+        ])
+
+        let dateLabel = UILabel()
+        dateLabel.text = DateFormatter.localizedString(from: Date(), dateStyle: .full, timeStyle: .none)
+        dateLabel.textColor = UIColor.white.withAlphaComponent(0.85)
+        dateLabel.font = .systemFont(ofSize: 18, weight: .medium)
+        dateLabel.textAlignment = .center
+
+        let timeLabel = UILabel()
+        let formatter = DateFormatter()
+        formatter.dateFormat = "HH:mm"
+        timeLabel.text = formatter.string(from: Date())
+        timeLabel.textColor = .white
+        timeLabel.font = .systemFont(ofSize: 76, weight: .thin)
+        timeLabel.textAlignment = .center
+
+        let matchedLabel = UILabel()
+        matchedLabel.text = "Face recognized ✓"
+        matchedLabel.textColor = UIColor(red: 0.40, green: 0.92, blue: 0.66, alpha: 1)
+        matchedLabel.font = .systemFont(ofSize: 19, weight: .semibold)
+        matchedLabel.textAlignment = .center
+
+        let instructionLabel = UILabel()
+        instructionLabel.text = "Swipe up to open"
+        instructionLabel.textColor = UIColor.white.withAlphaComponent(0.9)
+        instructionLabel.font = .systemFont(ofSize: 16, weight: .medium)
+        instructionLabel.textAlignment = .center
+
+        let indicator = UIView()
+        indicator.backgroundColor = UIColor.white.withAlphaComponent(0.9)
+        indicator.layer.cornerRadius = 3
+        indicator.translatesAutoresizingMaskIntoConstraints = false
+
+        let stack = UIStackView(arrangedSubviews: [dateLabel, timeLabel, matchedLabel])
+        stack.axis = .vertical
+        stack.alignment = .fill
+        stack.spacing = 12
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        overlay.addSubview(stack)
+        overlay.addSubview(instructionLabel)
+        overlay.addSubview(indicator)
+
+        NSLayoutConstraint.activate([
+            stack.centerXAnchor.constraint(equalTo: overlay.centerXAnchor),
+            stack.centerYAnchor.constraint(equalTo: overlay.centerYAnchor, constant: -35),
+            stack.leadingAnchor.constraint(equalTo: overlay.leadingAnchor, constant: 24),
+            stack.trailingAnchor.constraint(equalTo: overlay.trailingAnchor, constant: -24),
+            instructionLabel.centerXAnchor.constraint(equalTo: overlay.centerXAnchor),
+            instructionLabel.bottomAnchor.constraint(equalTo: indicator.topAnchor, constant: -18),
+            indicator.centerXAnchor.constraint(equalTo: overlay.centerXAnchor),
+            indicator.bottomAnchor.constraint(equalTo: overlay.safeAreaLayoutGuide.bottomAnchor, constant: -12),
+            indicator.widthAnchor.constraint(equalToConstant: 135),
+            indicator.heightAnchor.constraint(equalToConstant: 5)
+        ])
+
+        let swipe = UIPanGestureRecognizer(target: self, action: #selector(handleLockSwipe(_:)))
+        overlay.addGestureRecognizer(swipe)
+        lockScreenView = overlay
+        UIView.animate(withDuration: 0.35) {
+            overlay.alpha = 1
+        }
+    }
+
+    @objc private func handleLockSwipe(_ gesture: UIPanGestureRecognizer) {
+        guard let overlay = lockScreenView else { return }
+        let translation = gesture.translation(in: overlay)
+        if gesture.state == .changed, translation.y < 0 {
+            overlay.transform = CGAffineTransform(translationX: 0, y: max(translation.y, -view.bounds.height))
+        } else if gesture.state == .ended {
+            let velocity = gesture.velocity(in: overlay).y
+            if translation.y < -90 || velocity < -500 {
+                UIView.animate(withDuration: 0.28, animations: {
+                    overlay.transform = CGAffineTransform(translationX: 0, y: -self.view.bounds.height)
+                    overlay.alpha = 0
+                }, completion: { _ in
+                    overlay.removeFromSuperview()
+                    self.lockScreenView = nil
+                    self.statusLabel.text = "Demo unlocked ✓\\niOS lock screen remains unchanged."
+                })
+            } else {
+                UIView.animate(withDuration: 0.22) {
+                    overlay.transform = .identity
+                }
+            }
+        }
+    }
+
     func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
         guard isEnrolling || isRecognizing,
               Date().timeIntervalSince(lastAnalysis) > 1.0,
@@ -265,7 +366,7 @@ final class FaceViewController: UIViewController, AVCaptureVideoDataOutputSample
                 if bestDistance < demoLimit {
                     isRecognizing = false
                     DispatchQueue.main.async {
-                        self.statusLabel.text = "Face landmarks matched ✓\nDemo complete. Swipe up manually if you wish; iOS lock remains unchanged."
+                        self.showDemoLockScreen()
                     }
                 } else {
                     DispatchQueue.main.async {
