@@ -22,6 +22,9 @@ final class FaceViewController: UIViewController, AVCaptureVideoDataOutputSample
     private var lockScreenView: UIView?
     private var enrollmentFrameCount = 0
 
+    private var successEngine: AVAudioEngine?
+    private var successSource: AVAudioSourceNode?
+
     private let templateURL = FileManager.default.urls(
         for: .applicationSupportDirectory,
         in: .userDomainMask
@@ -192,7 +195,7 @@ final class FaceViewController: UIViewController, AVCaptureVideoDataOutputSample
         lastAnalysis = .distantPast
         isEnrolling = true
         isRecognizing = false
-        statusLabel.text = "Look straight at the camera and hold still… (1/3)"
+        statusLabel.text = "Look straight at the camera and hold still… (1/5)"
     }
 
     @objc private func recognize() {
@@ -260,15 +263,67 @@ final class FaceViewController: UIViewController, AVCaptureVideoDataOutputSample
         return normalized(nose) + normalized(lips)
     }
 
-    // MARK: - Success Effects
+    // MARK: - Face ID Style Success Sound
 
     private func playSuccessEffects() {
         let feedback = UINotificationFeedbackGenerator()
         feedback.prepare()
         feedback.notificationOccurred(.success)
 
-        // System success-style sound
-        AudioServicesPlaySystemSound(1001)
+        do {
+            let audioSession = AVAudioSession.sharedInstance()
+            try audioSession.setCategory(
+                .playback,
+                mode: .default,
+                options: [.mixWithOthers]
+            )
+            try audioSession.setActive(true)
+
+            let engine = AVAudioEngine()
+            let sampleRate = 44100.0
+            let format = AVAudioFormat(
+                standardFormatWithSampleRate: sampleRate,
+                channels: 1
+            )!
+
+            let state = SuccessToneState(sampleRate: sampleRate)
+
+            let source = AVAudioSourceNode { _, _, frameCount, audioBufferList -> OSStatus in
+                let buffers = UnsafeMutableAudioBufferListPointer(audioBufferList)
+
+                for buffer in buffers {
+                    guard let data = buffer.mData?.assumingMemoryBound(to: Float.self) else {
+                        continue
+                    }
+
+                    for i in 0..<Int(frameCount) {
+                        data[i] = state.nextSample()
+                    }
+
+                    buffer.mDataByteSize = UInt32(
+                        Int(frameCount) * MemoryLayout<Float>.size
+                    )
+                }
+
+                return noErr
+            }
+
+            engine.attach(source)
+            engine.connect(source, to: engine.mainMixerNode, format: format)
+            try engine.start()
+
+            successSource = source
+            successEngine = engine
+
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.65) { [weak self] in
+                self?.successEngine?.stop()
+                self?.successEngine = nil
+                self?.successSource = nil
+            }
+
+        } catch {
+            statusLabel.text = "Could not play success sound: \(error.localizedDescription)"
+        }
     }
 
     // MARK: - Demo Lock Screen
@@ -606,5 +661,48 @@ final class FaceViewController: UIViewController, AVCaptureVideoDataOutputSample
                     "Landmark recognition error: \(error.localizedDescription)"
             }
         }
+    }
+}
+
+// MARK: - Original Success Tone Generator
+
+private final class SuccessToneState {
+    private let sampleRate: Double
+    private var frame: Int = 0
+    private var phase = 0.0
+
+    init(sampleRate: Double) {
+        self.sampleRate = sampleRate
+    }
+
+    func nextSample() -> Float {
+        let time = Double(frame) / sampleRate
+        let duration = 0.55
+
+        if time >= duration {
+            frame += 1
+            return 0
+        }
+
+        let frequency: Double
+
+        if time < 0.16 {
+            frequency = 880
+        } else if time < 0.36 {
+            frequency = 1174.66
+        } else {
+            frequency = 1318.51
+        }
+
+        let attack = min(1.0, time / 0.015)
+        let release = min(1.0, max(0.0, (duration - time) / 0.12))
+        let envelope = attack * release
+
+        let sample = sin(phase) * 0.20 * envelope
+
+        phase += 2.0 * Double.pi * frequency / sampleRate
+        frame += 1
+
+        return Float(sample)
     }
 }
