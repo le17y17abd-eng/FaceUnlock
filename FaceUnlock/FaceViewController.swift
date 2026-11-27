@@ -14,6 +14,7 @@ final class FaceViewController: UIViewController, AVCaptureVideoDataOutputSample
     private var isEnrolling = false
     private var isRecognizing = false
     private var lastAnalysis = Date.distantPast
+    private var enrollmentSamples: [VNFeaturePrintObservation] = []
     private let templateURL = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         .appendingPathComponent("face-template.data")
 
@@ -131,9 +132,10 @@ final class FaceViewController: UIViewController, AVCaptureVideoDataOutputSample
     }
 
     @objc private func enroll() {
+        enrollmentSamples.removeAll()
         isEnrolling = true
         isRecognizing = false
-        statusLabel.text = "Look at the camera and hold still…"
+        statusLabel.text = "Look straight at the camera and hold still… (1/3)"
     }
 
     @objc private func recognize() {
@@ -173,9 +175,18 @@ final class FaceViewController: UIViewController, AVCaptureVideoDataOutputSample
             guard let observation = featureRequest.results?.first else { return }
 
             if isEnrolling {
-                let data = try NSKeyedArchiver.archivedData(withRootObject: observation, requiringSecureCoding: false)
+                enrollmentSamples.append(observation)
+                let sampleCount = enrollmentSamples.count
+                if sampleCount < 3 {
+                    DispatchQueue.main.async {
+                        self.statusLabel.text = "Keep your face steady… (\(sampleCount + 1)/3)"
+                    }
+                    return
+                }
+                let data = try NSKeyedArchiver.archivedData(withRootObject: enrollmentSamples, requiringSecureCoding: false)
                 try FileManager.default.createDirectory(at: templateURL.deletingLastPathComponent(), withIntermediateDirectories: true)
                 try data.write(to: templateURL, options: .atomic)
+                enrollmentSamples.removeAll()
                 isEnrolling = false
                 DispatchQueue.main.async {
                     self.recognizeButton.isEnabled = true
@@ -183,19 +194,29 @@ final class FaceViewController: UIViewController, AVCaptureVideoDataOutputSample
                 }
             } else if isRecognizing {
                 let data = try Data(contentsOf: templateURL)
-                guard let saved = try NSKeyedUnarchiver.unarchiveTopLevelObjectWithData(data) as? VNFeaturePrintObservation else {
+                let decoded = try NSKeyedUnarchiver.unarchiveTopLevelObjectWithData(data)
+                let savedSamples: [VNFeaturePrintObservation]
+                if let samples = decoded as? [VNFeaturePrintObservation] {
+                    savedSamples = samples
+                } else if let single = decoded as? VNFeaturePrintObservation {
+                    savedSamples = [single]
+                } else {
                     DispatchQueue.main.async { self.statusLabel.text = "Saved face data could not be read. Enroll again." }
                     return
                 }
-                var distance: Float = 0
-                try observation.computeDistance(&distance, to: saved)
-                if distance < 0.55 {
+                var bestDistance = Float.greatestFiniteMagnitude
+                for saved in savedSamples {
+                    var distance: Float = 0
+                    try observation.computeDistance(&distance, to: saved)
+                    bestDistance = min(bestDistance, distance)
+                }
+                if bestDistance < 1.0 {
                     isRecognizing = false
                     DispatchQueue.main.async {
                         self.statusLabel.text = "Face recognized ✓\nDemo complete. Swipe up manually if you wish; iOS lock remains unchanged."
                     }
                 } else {
-                    DispatchQueue.main.async { self.statusLabel.text = "Face not recognized. Try again in good lighting." }
+                    DispatchQueue.main.async { self.statusLabel.text = "Face not recognized yet. Center your face and try again." }
                 }
             }
         } catch {
