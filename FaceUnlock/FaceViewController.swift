@@ -65,12 +65,8 @@ final class FaceViewController: UIViewController, AVCaptureVideoDataOutputSample
 
         let stack = UIStackView(
             arrangedSubviews: [
-                title,
-                preview,
-                statusLabel,
-                enrollButton,
-                recognizeButton,
-                note
+                title, preview, statusLabel,
+                enrollButton, recognizeButton, note
             ]
         )
 
@@ -175,10 +171,8 @@ final class FaceViewController: UIViewController, AVCaptureVideoDataOutputSample
                 let layer = AVCaptureVideoPreviewLayer(session: self.session)
                 layer.videoGravity = .resizeAspectFill
                 layer.frame = self.preview.bounds
-
                 self.preview.layer.addSublayer(layer)
                 self.previewLayer = layer
-
                 self.view.setNeedsLayout()
                 self.statusLabel.text = "Camera ready. Enroll your face first."
             }
@@ -266,6 +260,17 @@ final class FaceViewController: UIViewController, AVCaptureVideoDataOutputSample
         return normalized(nose) + normalized(lips)
     }
 
+    // MARK: - Success Effects
+
+    private func playSuccessEffects() {
+        let feedback = UINotificationFeedbackGenerator()
+        feedback.prepare()
+        feedback.notificationOccurred(.success)
+
+        // System success-style sound
+        AudioServicesPlaySystemSound(1001)
+    }
+
     // MARK: - Demo Lock Screen
 
     private func showDemoLockScreen() {
@@ -282,7 +287,7 @@ final class FaceViewController: UIViewController, AVCaptureVideoDataOutputSample
             red: 0.035,
             green: 0.055,
             blue: 0.10,
-            alpha: 1.0
+            alpha: 1
         )
         overlay.isOpaque = true
         overlay.alpha = 0
@@ -328,7 +333,6 @@ final class FaceViewController: UIViewController, AVCaptureVideoDataOutputSample
         matchedLabel.font = .systemFont(ofSize: 19, weight: .semibold)
         matchedLabel.textAlignment = .center
 
-        // Green glow effect
         matchedLabel.layer.shadowColor = UIColor.systemGreen.cgColor
         matchedLabel.layer.shadowRadius = 14
         matchedLabel.layer.shadowOpacity = 0.8
@@ -348,13 +352,8 @@ final class FaceViewController: UIViewController, AVCaptureVideoDataOutputSample
         indicator.translatesAutoresizingMaskIntoConstraints = false
 
         let stack = UIStackView(
-            arrangedSubviews: [
-                dateLabel,
-                timeLabel,
-                matchedLabel
-            ]
+            arrangedSubviews: [dateLabel, timeLabel, matchedLabel]
         )
-
         stack.axis = .vertical
         stack.alignment = .fill
         stack.spacing = 12
@@ -365,9 +364,7 @@ final class FaceViewController: UIViewController, AVCaptureVideoDataOutputSample
         overlay.addSubview(indicator)
 
         NSLayoutConstraint.activate([
-            stack.centerXAnchor.constraint(
-                equalTo: overlay.centerXAnchor
-            ),
+            stack.centerXAnchor.constraint(equalTo: overlay.centerXAnchor),
             stack.centerYAnchor.constraint(
                 equalTo: overlay.centerYAnchor,
                 constant: -35
@@ -380,7 +377,6 @@ final class FaceViewController: UIViewController, AVCaptureVideoDataOutputSample
                 equalTo: overlay.trailingAnchor,
                 constant: -24
             ),
-
             instructionLabel.centerXAnchor.constraint(
                 equalTo: overlay.centerXAnchor
             ),
@@ -388,7 +384,6 @@ final class FaceViewController: UIViewController, AVCaptureVideoDataOutputSample
                 equalTo: indicator.topAnchor,
                 constant: -18
             ),
-
             indicator.centerXAnchor.constraint(
                 equalTo: overlay.centerXAnchor
             ),
@@ -404,18 +399,12 @@ final class FaceViewController: UIViewController, AVCaptureVideoDataOutputSample
             target: self,
             action: #selector(handleLockSwipe(_:))
         )
-
         overlay.addGestureRecognizer(swipe)
+
         lockScreenView = overlay
 
-        // Success vibration and sound
-        let feedback = UINotificationFeedbackGenerator()
-        feedback.prepare()
-        feedback.notificationOccurred(.success)
+        playSuccessEffects()
 
-        AudioServicesPlaySystemSound(1104)
-
-        // Fade in and glow animation
         UIView.animate(
             withDuration: 0.35,
             animations: {
@@ -462,7 +451,6 @@ final class FaceViewController: UIViewController, AVCaptureVideoDataOutputSample
                     completion: { _ in
                         overlay.removeFromSuperview()
                         self.lockScreenView = nil
-
                         self.preview.isHidden = false
                         self.previewLayer?.isHidden = false
 
@@ -470,7 +458,6 @@ final class FaceViewController: UIViewController, AVCaptureVideoDataOutputSample
                             "Demo unlocked ✓\niOS lock screen remains unchanged."
                     }
                 )
-
             } else {
                 UIView.animate(withDuration: 0.22) {
                     overlay.transform = .identity
@@ -496,12 +483,8 @@ final class FaceViewController: UIViewController, AVCaptureVideoDataOutputSample
         lastAnalysis = Date()
 
         let orientations: [CGImagePropertyOrientation] = [
-            .leftMirrored,
-            .rightMirrored,
-            .up,
-            .down,
-            .left,
-            .right
+            .leftMirrored, .rightMirrored, .up,
+            .down, .left, .right
         ]
 
         var currentTemplates: [[Double]] = []
@@ -591,7 +574,6 @@ final class FaceViewController: UIViewController, AVCaptureVideoDataOutputSample
                 for saved in savedSamples where saved.count == current.count {
                     let squared = zip(current, saved).reduce(0.0) {
                         partial, pair in
-
                         let delta = pair.0 - pair.1
                         return partial + delta * delta
                     }
@@ -602,7 +584,6 @@ final class FaceViewController: UIViewController, AVCaptureVideoDataOutputSample
                     )
                 }
 
-                // Demo threshold only. Not secure biometric authentication.
                 let demoLimit = 0.12
 
                 if bestDistance < demoLimit {
@@ -611,7 +592,6 @@ final class FaceViewController: UIViewController, AVCaptureVideoDataOutputSample
                     DispatchQueue.main.async {
                         self.showDemoLockScreen()
                     }
-
                 } else {
                     DispatchQueue.main.async {
                         self.statusLabel.text =
