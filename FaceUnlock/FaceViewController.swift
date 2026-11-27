@@ -282,7 +282,7 @@ final class FaceViewController: UIViewController, AVCaptureVideoDataOutputSample
                 }, completion: { _ in
                     overlay.removeFromSuperview()
                     self.lockScreenView = nil
-                    self.statusLabel.text = "Demo unlocked ✓\\niOS lock screen remains unchanged."
+                    self.statusLabel.text = "Demo unlocked ✓\niOS lock screen remains unchanged."
                 })
             } else {
                 UIView.animate(withDuration: 0.22) {
