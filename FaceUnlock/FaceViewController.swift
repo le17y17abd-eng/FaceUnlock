@@ -150,16 +150,26 @@ final class FaceViewController: UIViewController, AVCaptureVideoDataOutputSample
         guard isEnrolling || isRecognizing, Date().timeIntervalSince(lastAnalysis) > 1.0,
               let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
         lastAnalysis = Date()
-        let request = VNDetectFaceRectanglesRequest()
+        let orientations: [CGImagePropertyOrientation] = [.leftMirrored, .rightMirrored, .up, .down, .left, .right]
+        var detectedFace: VNFaceObservation?
+        var detectedOrientation: CGImagePropertyOrientation = .leftMirrored
         do {
-            try VNImageRequestHandler(cvPixelBuffer: pixelBuffer, orientation: .leftMirrored).perform([request])
-            guard let face = request.results?.first else {
-                DispatchQueue.main.async { self.statusLabel.text = "No face detected. Center your face in the frame." }
+            for orientation in orientations {
+                let request = VNDetectFaceRectanglesRequest()
+                try VNImageRequestHandler(cvPixelBuffer: pixelBuffer, orientation: orientation).perform([request])
+                if let face = request.results?.first {
+                    detectedFace = face
+                    detectedOrientation = orientation
+                    break
+                }
+            }
+            guard let face = detectedFace else {
+                DispatchQueue.main.async { self.statusLabel.text = "No face detected. Center your full face in the frame and improve lighting." }
                 return
             }
             let featureRequest = VNGenerateImageFeaturePrintRequest()
             featureRequest.regionOfInterest = face.boundingBox
-            try VNImageRequestHandler(cvPixelBuffer: pixelBuffer, orientation: .leftMirrored).perform([featureRequest])
+            try VNImageRequestHandler(cvPixelBuffer: pixelBuffer, orientation: detectedOrientation).perform([featureRequest])
             guard let observation = featureRequest.results?.first else { return }
 
             if isEnrolling {
