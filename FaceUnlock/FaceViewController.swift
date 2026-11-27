@@ -195,11 +195,14 @@ final class FaceViewController: UIViewController, AVCaptureVideoDataOutputSample
     private func showDemoLockScreen() {
         guard lockScreenView == nil else { return }
 
-        let overlay = UIView()
+        let overlay = UIView(frame: view.bounds)
         overlay.translatesAutoresizingMaskIntoConstraints = false
-        overlay.backgroundColor = UIColor(red: 0.035, green: 0.055, blue: 0.10, alpha: 0.98)
+        overlay.backgroundColor = UIColor(red: 0.035, green: 0.055, blue: 0.10, alpha: 1.0)
+        overlay.isOpaque = true
+        overlay.layer.zPosition = 1000
         overlay.alpha = 0
         view.addSubview(overlay)
+        view.bringSubviewToFront(overlay)
         NSLayoutConstraint.activate([
             overlay.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             overlay.trailingAnchor.constraint(equalTo: view.trailingAnchor),
@@ -235,7 +238,9 @@ final class FaceViewController: UIViewController, AVCaptureVideoDataOutputSample
 
         let indicator = UIView()
         indicator.backgroundColor = UIColor.white.withAlphaComponent(0.9)
-        indicator.layer.cornerRadius = 3
+        indicator.layer.cornerRadius = 2.5
+        indicator.clipsToBounds = true
+        indicator.transform = .identity
         indicator.translatesAutoresizingMaskIntoConstraints = false
 
         let stack = UIStackView(arrangedSubviews: [dateLabel, timeLabel, matchedLabel])
