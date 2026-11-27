@@ -14,7 +14,7 @@ final class FaceViewController: UIViewController, AVCaptureVideoDataOutputSample
     private var isEnrolling = false
     private var isRecognizing = false
     private var lastAnalysis = Date.distantPast
-    private var enrollmentSamples: [VNFeaturePrintObservation] = []
+    private var enrollmentSamples: [[Double]] = []
     private var enrollmentFrameCount = 0
     private let templateURL = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         .appendingPathComponent("face-template.data")
