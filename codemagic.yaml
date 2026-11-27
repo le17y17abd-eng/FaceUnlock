@@ -1,0 +1,18 @@
+workflows:
+  ios-build:
+    name: FaceUnlock iOS unsigned build
+    max_build_duration: 60
+    instance_type: mac_mini_m2
+    environment:
+      xcode: latest
+    scripts:
+      - name: Build unsigned iOS app
+        script: |
+          xcodebuild -project FaceUnlock.xcodeproj -scheme FaceUnlock -sdk iphoneos -configuration Release -derivedDataPath build CODE_SIGNING_ALLOWED=NO
+      - name: Package unsigned IPA
+        script: |
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/FaceUnlock.app Payload/
+          zip -r FaceUnlock-unsigned.ipa Payload
+    artifacts:
+      - FaceUnlock-unsigned.ipa
