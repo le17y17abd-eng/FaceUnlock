@@ -2,8 +2,10 @@
 import UIKit
 import AVFoundation
 import Vision
+import AudioToolbox
 
 final class FaceViewController: UIViewController, AVCaptureVideoDataOutputSampleBufferDelegate {
+
     private let session = AVCaptureSession()
     private let sessionQueue = DispatchQueue(label: "faceunlock.camera")
     private let visionQueue = DispatchQueue(label: "faceunlock.vision")
@@ -271,7 +273,6 @@ final class FaceViewController: UIViewController, AVCaptureVideoDataOutputSample
             return
         }
 
-        // Hide camera preview completely during the demo lock screen.
         previewLayer?.isHidden = true
         preview.isHidden = true
 
@@ -326,6 +327,13 @@ final class FaceViewController: UIViewController, AVCaptureVideoDataOutputSample
         )
         matchedLabel.font = .systemFont(ofSize: 19, weight: .semibold)
         matchedLabel.textAlignment = .center
+
+        // Green glow effect
+        matchedLabel.layer.shadowColor = UIColor.systemGreen.cgColor
+        matchedLabel.layer.shadowRadius = 14
+        matchedLabel.layer.shadowOpacity = 0.8
+        matchedLabel.layer.shadowOffset = .zero
+        matchedLabel.transform = CGAffineTransform(scaleX: 0.85, y: 0.85)
 
         let instructionLabel = UILabel()
         instructionLabel.text = "Swipe up to open"
@@ -398,12 +406,31 @@ final class FaceViewController: UIViewController, AVCaptureVideoDataOutputSample
         )
 
         overlay.addGestureRecognizer(swipe)
-
         lockScreenView = overlay
 
-        UIView.animate(withDuration: 0.35) {
-            overlay.alpha = 1
-        }
+        // Success vibration and sound
+        let feedback = UINotificationFeedbackGenerator()
+        feedback.prepare()
+        feedback.notificationOccurred(.success)
+
+        AudioServicesPlaySystemSound(1104)
+
+        // Fade in and glow animation
+        UIView.animate(
+            withDuration: 0.35,
+            animations: {
+                overlay.alpha = 1
+                matchedLabel.transform = CGAffineTransform(
+                    scaleX: 1.08,
+                    y: 1.08
+                )
+            },
+            completion: { _ in
+                UIView.animate(withDuration: 0.20) {
+                    matchedLabel.transform = .identity
+                }
+            }
+        )
     }
 
     @objc private func handleLockSwipe(_ gesture: UIPanGestureRecognizer) {
@@ -436,7 +463,6 @@ final class FaceViewController: UIViewController, AVCaptureVideoDataOutputSample
                         overlay.removeFromSuperview()
                         self.lockScreenView = nil
 
-                        // Restore camera preview.
                         self.preview.isHidden = false
                         self.previewLayer?.isHidden = false
 
@@ -576,7 +602,7 @@ final class FaceViewController: UIViewController, AVCaptureVideoDataOutputSample
                     )
                 }
 
-                // Demo threshold only. This is not secure biometric authentication.
+                // Demo threshold only. Not secure biometric authentication.
                 let demoLimit = 0.12
 
                 if bestDistance < demoLimit {
