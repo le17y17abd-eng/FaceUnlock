@@ -2,7 +2,6 @@
 import UIKit
 import AVFoundation
 import Vision
-import AudioToolbox
 
 final class FaceViewController: UIViewController, AVCaptureVideoDataOutputSampleBufferDelegate {
 
@@ -281,6 +280,7 @@ final class FaceViewController: UIViewController, AVCaptureVideoDataOutputSample
 
             let engine = AVAudioEngine()
             let sampleRate = 44100.0
+
             let format = AVAudioFormat(
                 standardFormatWithSampleRate: sampleRate,
                 channels: 1
@@ -288,41 +288,51 @@ final class FaceViewController: UIViewController, AVCaptureVideoDataOutputSample
 
             let state = SuccessToneState(sampleRate: sampleRate)
 
-            let source = AVAudioSourceNode { _, _, frameCount, audioBufferList -> OSStatus in
-                let buffers = UnsafeMutableAudioBufferListPointer(audioBufferList)
+            let source = AVAudioSourceNode {
+                _, _, frameCount, audioBufferList -> OSStatus in
+
+                let buffers = UnsafeMutableAudioBufferListPointer(
+                    audioBufferList
+                )
 
                 for buffer in buffers {
-                    guard let data = buffer.mData?.assumingMemoryBound(to: Float.self) else {
+                    guard let data = buffer.mData?.assumingMemoryBound(
+                        to: Float.self
+                    ) else {
                         continue
                     }
 
                     for i in 0..<Int(frameCount) {
                         data[i] = state.nextSample()
                     }
-
-                    buffer.mDataByteSize = UInt32(
-                        Int(frameCount) * MemoryLayout<Float>.size
-                    )
                 }
 
                 return noErr
             }
 
             engine.attach(source)
-            engine.connect(source, to: engine.mainMixerNode, format: format)
+            engine.connect(
+                source,
+                to: engine.mainMixerNode,
+                format: format
+            )
+
             try engine.start()
 
             successSource = source
             successEngine = engine
 
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.65) { [weak self] in
+            DispatchQueue.main.asyncAfter(
+                deadline: .now() + 0.7
+            ) { [weak self] in
                 self?.successEngine?.stop()
                 self?.successEngine = nil
                 self?.successSource = nil
             }
 
         } catch {
-            statusLabel.text = "Could not play success sound: \(error.localizedDescription)"
+            statusLabel.text =
+                "Could not play success sound: \(error.localizedDescription)"
         }
     }
 
