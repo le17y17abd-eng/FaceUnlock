@@ -16,3 +16,31 @@ workflows:
           zip -r FaceUnlock-unsigned.ipa Payload
     artifacts:
       - FaceUnlock-unsigned.ipa
+
+  springboard-tweak:
+    name: FaceUnlock SpringBoard tweak (rootless)
+    max_build_duration: 60
+    instance_type: mac_mini_m2
+    environment:
+      xcode: latest
+      vars:
+        THEOS: /Users/builder/theos
+    scripts:
+      - name: Install Theos build dependencies
+        script: |
+          brew install ldid xz
+          bash -c "$(curl -fsSL https://raw.githubusercontent.com/theos/theos/master/bin/install-theos)"
+      - name: Build rootless SpringBoard package
+        script: |
+          export THEOS="$HOME/theos"
+          cd FaceUnlockSpringBoard
+          make clean package TARGET=iphone:clang:latest:15.0
+          mkdir -p ../build
+          package_path="$(find packages -maxdepth 1 -type f -name '*.deb' -print -quit)"
+          if [ -z "$package_path" ]; then
+            echo "Theos did not produce a .deb package"
+            exit 1
+          fi
+          cp "$package_path" ../build/FaceUnlockSpringBoard-rootless.deb
+    artifacts:
+      - build/FaceUnlockSpringBoard-rootless.deb
