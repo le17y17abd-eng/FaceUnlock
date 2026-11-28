@@ -2,32 +2,8 @@
 #import <Foundation/Foundation.h>
 #import <CoreFoundation/CoreFoundation.h>
 #import <notify.h>
-#import <objc/message.h>
 
 static UIWindow *faceUnlockWindow = nil;
-
-// Experimental: ask SpringBoard's LaunchServices workspace to open FaceUnlock.
-// This does not bypass the passcode or guarantee camera access while locked.
-static void LaunchFaceUnlockApp(void) {
-    dispatch_after(
-        dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.8 * NSEC_PER_SEC)),
-        dispatch_get_main_queue(), ^{
-            Class workspaceClass = NSClassFromString(@"LSApplicationWorkspace");
-            SEL defaultSelector = NSSelectorFromString(@"defaultWorkspace");
-            SEL openSelector = NSSelectorFromString(@"openApplicationWithBundleID:");
-            if (workspaceClass == Nil || ![workspaceClass respondsToSelector:defaultSelector]) {
-                return;
-            }
-            id (*sendClassMessage)(id, SEL) = (id (*)(id, SEL))objc_msgSend;
-            id workspace = sendClassMessage(workspaceClass, defaultSelector);
-            if (workspace == nil || ![workspace respondsToSelector:openSelector]) {
-                return;
-            }
-            BOOL (*sendObjectMessage)(id, SEL, id) = (BOOL (*)(id, SEL, id))objc_msgSend;
-            sendObjectMessage(workspace, openSelector, @"com.le17y17abd.FaceUnlock");
-        }
-    );
-}
 
 static void ShowFaceUnlockBanner(NSString *message) {
     dispatch_async(dispatch_get_main_queue(), ^{
@@ -92,7 +68,6 @@ static void ShowFaceUnlockBanner(NSString *message) {
     %orig;
     if (source == 3) {
         ShowFaceUnlockBanner(@"Screen wake detected");
-        LaunchFaceUnlockApp();
     }
 }
 
