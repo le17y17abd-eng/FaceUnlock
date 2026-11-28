@@ -5,9 +5,6 @@
 
 static UIWindow *faceUnlockWindow = nil;
 
-// Keep notification tokens alive for SpringBoard lifecycle events.
-static void ShowFaceUnlockBanner(NSString *message);
-
 static void ShowFaceUnlockBanner(NSString *message) {
     dispatch_async(dispatch_get_main_queue(), ^{
         if (faceUnlockWindow == nil) {
@@ -25,28 +22,36 @@ static void ShowFaceUnlockBanner(NSString *message) {
         UIView *container = faceUnlockWindow.rootViewController.view;
         [container.subviews makeObjectsPerformSelector:@selector(removeFromSuperview)];
 
-        UILabel *label = [[UILabel alloc] init];
-        label.text = message;
-        label.textColor = UIColor.whiteColor;
-        label.textAlignment = NSTextAlignmentCenter;
-        label.font = [UIFont systemFontOfSize:19 weight:UIFontWeightSemibold];
-        label.backgroundColor = [UIColor colorWithRed:0.05 green:0.35 blue:0.22 alpha:0.95];
-        label.layer.cornerRadius = 18;
-        label.clipsToBounds = YES;
-        label.frame = CGRectMake(25, 85, UIScreen.mainScreen.bounds.size.width - 50, 55);
+        BOOL recognized = [message containsString:@"recognized"];
+        UIView *indicator = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 42, 42)];
+        indicator.center = CGPointMake(UIScreen.mainScreen.bounds.size.width / 2.0, 48);
+        indicator.backgroundColor = recognized
+            ? [UIColor colorWithRed:0.08 green:0.55 blue:0.30 alpha:0.96]
+            : [UIColor colorWithWhite:0.12 alpha:0.90];
+        indicator.layer.cornerRadius = 10;
+        indicator.layer.borderWidth = 1.0;
+        indicator.layer.borderColor = recognized
+            ? [UIColor colorWithRed:0.35 green:0.95 blue:0.58 alpha:1.0].CGColor
+            : [UIColor colorWithWhite:0.85 alpha:0.85].CGColor;
 
-        [container addSubview:label];
+        UIImage *faceImage = [UIImage systemImageNamed:@"faceid"];
+        UIImageView *faceView = [[UIImageView alloc] initWithImage:faceImage];
+        faceView.frame = CGRectMake(10, 10, 22, 22);
+        faceView.contentMode = UIViewContentModeScaleAspectFit;
+        faceView.tintColor = UIColor.whiteColor;
+        [indicator addSubview:faceView];
+        [container addSubview:indicator];
+
         faceUnlockWindow.hidden = NO;
         faceUnlockWindow.alpha = 0;
-
-        [UIView animateWithDuration:0.3 animations:^{
+        [UIView animateWithDuration:0.25 animations:^{
             faceUnlockWindow.alpha = 1;
         }];
 
         dispatch_after(
             dispatch_time(DISPATCH_TIME_NOW, (int64_t)(2.5 * NSEC_PER_SEC)),
             dispatch_get_main_queue(), ^{
-                [UIView animateWithDuration:0.3 animations:^{
+                [UIView animateWithDuration:0.25 animations:^{
                     faceUnlockWindow.alpha = 0;
                 } completion:^(BOOL finished) {
                     faceUnlockWindow.hidden = YES;
@@ -56,10 +61,9 @@ static void ShowFaceUnlockBanner(NSString *message) {
     });
 }
 
-
 %hook SBBacklightController
 
-// On iOS 15, source 3 corresponds to a manual power-button wake.
+// On iOS 15, source 3 is used for the manual screen wake tested on this device.
 - (void)turnOnScreenFullyWithBacklightSource:(long long)source {
     %orig;
     if (source == 3) {
@@ -70,7 +74,6 @@ static void ShowFaceUnlockBanner(NSString *message) {
 %end
 
 %ctor {
-    // Listen for the libnotify signal posted by the FaceUnlock app.
     int token = 0;
     notify_register_dispatch(
         "com.faceunlock.recognized",
@@ -81,7 +84,7 @@ static void ShowFaceUnlockBanner(NSString *message) {
         }
     );
 
-    // Diagnostic: confirms that SpringBoard loaded this tweak.
+    // Diagnostic indicator confirming that SpringBoard loaded the tweak.
     dispatch_after(
         dispatch_time(DISPATCH_TIME_NOW, (int64_t)(5 * NSEC_PER_SEC)),
         dispatch_get_main_queue(), ^{
@@ -89,6 +92,5 @@ static void ShowFaceUnlockBanner(NSString *message) {
         }
     );
 
-    // Install Logos hooks into SpringBoard.
     %init;
 }
