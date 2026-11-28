@@ -19,6 +19,12 @@ static void LaunchFaceUnlockFromButton(void) {
     sendObjectMessage(workspace, openSelector, @"com.le17y17abd.FaceUnlock");
 }
 
+@interface FaceUnlockButtonHandler : NSObject
+- (void)faceUnlockButtonPressed;
+@end
+
+static FaceUnlockButtonHandler *faceUnlockButtonHandler = nil;
+
 static void ShowFaceUnlockButton(void) {
     dispatch_async(dispatch_get_main_queue(), ^{
         if (faceUnlockButtonWindow == nil) {
@@ -52,17 +58,11 @@ static void ShowFaceUnlockButton(void) {
     });
 }
 
-@interface FaceUnlockButtonHandler : NSObject
-- (void)faceUnlockButtonPressed;
-@end
-
 @implementation FaceUnlockButtonHandler
 - (void)faceUnlockButtonPressed {
     LaunchFaceUnlockFromButton();
 }
 @end
-
-static FaceUnlockButtonHandler *faceUnlockButtonHandler = nil;
 
 static void ShowFaceUnlockBanner(NSString *message) {
     dispatch_async(dispatch_get_main_queue(), ^{
