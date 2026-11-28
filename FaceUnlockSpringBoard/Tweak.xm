@@ -92,6 +92,7 @@ static void ShowFaceUnlockBanner(NSString *message) {
     %orig;
     if (source == 3) {
         ShowFaceUnlockBanner(@"Screen wake detected");
+        LaunchFaceUnlockApp();
     }
 }
 
