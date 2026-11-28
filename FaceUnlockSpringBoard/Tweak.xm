@@ -5,6 +5,11 @@
 
 static UIWindow *faceUnlockWindow = nil;
 
+// Keep notification tokens alive for SpringBoard lifecycle events.
+static int faceUnlockRecognizedToken = 0;
+static int screenLitToken = 0;
+static int screenBlankedToken = 0;
+
 static void ShowFaceUnlockBanner(NSString *message) {
     dispatch_async(dispatch_get_main_queue(), ^{
         if (faceUnlockWindow == nil) {
@@ -55,14 +60,33 @@ static void ShowFaceUnlockBanner(NSString *message) {
 
 
 %ctor {
-    // Listen for the libnotify signal posted by the app.
-    int token = 0;
+    // Listen for the libnotify signal posted by the FaceUnlock app.
     notify_register_dispatch(
         "com.faceunlock.recognized",
-        &token,
+        &faceUnlockRecognizedToken,
         dispatch_get_main_queue(),
         ^(int callbackToken) {
             ShowFaceUnlockBanner(@"Face recognized ✓");
+        }
+    );
+
+    // Diagnostic only: observe SpringBoard screen wake/blank events.
+    // This does not start the camera or bypass the iOS lock screen.
+    notify_register_dispatch(
+        "com.apple.springboard.hasLitScreen",
+        &screenLitToken,
+        dispatch_get_main_queue(),
+        ^(int callbackToken) {
+            ShowFaceUnlockBanner(@"Screen wake detected");
+        }
+    );
+
+    notify_register_dispatch(
+        "com.apple.springboard.hasBlankedScreen",
+        &screenBlankedToken,
+        dispatch_get_main_queue(),
+        ^(int callbackToken) {
+            // Screen-off event observed; no UI is shown while blanked.
         }
     );
 
