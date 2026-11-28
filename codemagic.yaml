@@ -31,7 +31,9 @@ workflows:
           brew install ldid xz dpkg
           rm -rf "$THEOS"
           git clone --recursive https://github.com/theos/theos.git "$THEOS"
-          git clone https://github.com/theos/sdks.git "$THEOS/sdks"
+          git clone https://github.com/theos/sdks.git /tmp/theos-sdks
+          rm -rf "$THEOS/sdks"
+          mv /tmp/theos-sdks "$THEOS/sdks"
           test -d "$THEOS/sdks/iPhoneOS15.6.sdk"
       - name: Build rootless SpringBoard package
         script: |
