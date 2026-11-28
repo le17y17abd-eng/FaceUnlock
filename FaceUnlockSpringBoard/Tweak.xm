@@ -24,13 +24,12 @@ static void ShowFaceUnlockSuccess(void) {
         }
 
         UIView *container = faceUnlockWindow.rootViewController.view;
-
         [container.subviews makeObjectsPerformSelector:@selector(removeFromSuperview)];
 
         UILabel *label = [[UILabel alloc] init];
         label.text = @"Face recognized ✓";
         label.textColor = UIColor.whiteColor;
-        label.textAlignment = NSTextAlignment.center;
+        label.textAlignment = NSTextAlignmentCenter;
         label.font = [UIFont systemFontOfSize:19 weight:UIFontWeightSemibold];
         label.backgroundColor = [UIColor colorWithRed:0.05
                                                  green:0.35
@@ -47,7 +46,6 @@ static void ShowFaceUnlockSuccess(void) {
         );
 
         [container addSubview:label];
-
         faceUnlockWindow.hidden = NO;
         faceUnlockWindow.alpha = 0;
 
@@ -59,7 +57,6 @@ static void ShowFaceUnlockSuccess(void) {
             dispatch_time(DISPATCH_TIME_NOW,
                           (int64_t)(2.5 * NSEC_PER_SEC)),
             dispatch_get_main_queue(), ^{
-
                 [UIView animateWithDuration:0.3 animations:^{
                     faceUnlockWindow.alpha = 0;
                 } completion:^(BOOL finished) {
