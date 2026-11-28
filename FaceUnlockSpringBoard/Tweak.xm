@@ -88,4 +88,7 @@ static void ShowFaceUnlockBanner(NSString *message) {
             ShowFaceUnlockBanner(@"FaceUnlock tweak active");
         }
     );
+
+    // Install Logos hooks into SpringBoard.
+    %init;
 }
