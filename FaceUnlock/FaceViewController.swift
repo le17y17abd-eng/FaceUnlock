@@ -3,6 +3,10 @@ import UIKit
 import AVFoundation
 import Vision
 import CoreFoundation
+import Darwin
+
+@_silgen_name("notify_post")
+private func faceUnlockNotifyPost(_ name: UnsafePointer<CChar>) -> UInt32
 
 final class FaceViewController: UIViewController,
     AVCaptureVideoDataOutputSampleBufferDelegate {
@@ -555,13 +559,12 @@ final class FaceViewController: UIViewController,
     // MARK: SpringBoard Notification
 
     private func sendRecognitionNotification() {
-        CFNotificationCenterPostNotification(
-            CFNotificationCenterGetDarwinNotifyCenter(),
-            CFNotificationName("com.faceunlock.recognized" as CFString),
-            nil,
-            nil,
-            true
-        )
+        let result = "com.faceunlock.recognized".withCString {
+            faceUnlockNotifyPost($0)
+        }
+        if result != 0 {
+            statusLabel.text = "Could not send recognition signal (\(result))."
+        }
     }
 }
 
