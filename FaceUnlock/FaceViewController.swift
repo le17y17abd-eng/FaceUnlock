@@ -2,12 +2,15 @@
 import UIKit
 import AVFoundation
 import Vision
+import CoreFoundation
 
-final class FaceViewController: UIViewController, AVCaptureVideoDataOutputSampleBufferDelegate {
+final class FaceViewController: UIViewController,
+    AVCaptureVideoDataOutputSampleBufferDelegate {
 
     private let session = AVCaptureSession()
     private let sessionQueue = DispatchQueue(label: "faceunlock.camera")
     private let visionQueue = DispatchQueue(label: "faceunlock.vision")
+
     private let statusLabel = UILabel()
     private let preview = UIView()
     private let enrollButton = UIButton(type: .system)
@@ -59,18 +62,16 @@ final class FaceViewController: UIViewController, AVCaptureVideoDataOutputSample
         )
 
         let note = UILabel()
-        note.text = "Demo only — this does not unlock iOS or replace your passcode / Touch ID. Face data stays on this device."
+        note.text = "Face recognition demo only. iOS passcode and Touch ID remain unchanged."
         note.font = .systemFont(ofSize: 12)
         note.textColor = .secondaryLabel
         note.textAlignment = .center
         note.numberOfLines = 0
 
-        let stack = UIStackView(
-            arrangedSubviews: [
-                title, preview, statusLabel,
-                enrollButton, recognizeButton, note
-            ]
-        )
+        let stack = UIStackView(arrangedSubviews: [
+            title, preview, statusLabel,
+            enrollButton, recognizeButton, note
+        ])
 
         stack.axis = .vertical
         stack.spacing = 18
@@ -99,9 +100,16 @@ final class FaceViewController: UIViewController, AVCaptureVideoDataOutputSample
         ])
     }
 
-    private func style(_ button: UIButton, title: String, action: Selector) {
+    private func style(
+        _ button: UIButton,
+        title: String,
+        action: Selector
+    ) {
         button.setTitle(title, for: .normal)
-        button.titleLabel?.font = .systemFont(ofSize: 17, weight: .semibold)
+        button.titleLabel?.font = .systemFont(
+            ofSize: 17,
+            weight: .semibold
+        )
         button.backgroundColor = .systemBlue
         button.tintColor = .white
         button.layer.cornerRadius = 12
@@ -125,7 +133,7 @@ final class FaceViewController: UIViewController, AVCaptureVideoDataOutputSample
             }
 
         default:
-            statusLabel.text = "Enable camera access in Settings to use the demo."
+            statusLabel.text = "Enable camera access in Settings."
         }
     }
 
@@ -143,7 +151,7 @@ final class FaceViewController: UIViewController, AVCaptureVideoDataOutputSample
             self.session.canAddInput(input) else {
                 self.session.commitConfiguration()
                 DispatchQueue.main.async {
-                    self.statusLabel.text = "Front camera is unavailable."
+                    self.statusLabel.text = "Front camera unavailable."
                 }
                 return
             }
@@ -156,12 +164,15 @@ final class FaceViewController: UIViewController, AVCaptureVideoDataOutputSample
                     kCVPixelFormatType_32BGRA
             ]
             output.alwaysDiscardsLateVideoFrames = true
-            output.setSampleBufferDelegate(self, queue: self.visionQueue)
+            output.setSampleBufferDelegate(
+                self,
+                queue: self.visionQueue
+            )
 
             guard self.session.canAddOutput(output) else {
                 self.session.commitConfiguration()
                 DispatchQueue.main.async {
-                    self.statusLabel.text = "Could not configure camera output."
+                    self.statusLabel.text = "Camera output unavailable."
                 }
                 return
             }
@@ -170,12 +181,13 @@ final class FaceViewController: UIViewController, AVCaptureVideoDataOutputSample
             self.session.commitConfiguration()
 
             DispatchQueue.main.async {
-                let layer = AVCaptureVideoPreviewLayer(session: self.session)
+                let layer = AVCaptureVideoPreviewLayer(
+                    session: self.session
+                )
                 layer.videoGravity = .resizeAspectFill
                 layer.frame = self.preview.bounds
                 self.preview.layer.addSublayer(layer)
                 self.previewLayer = layer
-                self.view.setNeedsLayout()
                 self.statusLabel.text = "Camera ready. Enroll your face first."
             }
 
@@ -194,11 +206,13 @@ final class FaceViewController: UIViewController, AVCaptureVideoDataOutputSample
         lastAnalysis = .distantPast
         isEnrolling = true
         isRecognizing = false
-        statusLabel.text = "Look straight at the camera and hold still… (1/5)"
+        statusLabel.text = "Look straight at the camera… (1/5)"
     }
 
     @objc private func recognize() {
-        guard FileManager.default.fileExists(atPath: templateURL.path) else {
+        guard FileManager.default.fileExists(
+            atPath: templateURL.path
+        ) else {
             statusLabel.text = "Enroll your face first."
             return
         }
@@ -209,8 +223,11 @@ final class FaceViewController: UIViewController, AVCaptureVideoDataOutputSample
         statusLabel.text = "Looking for your face…"
     }
 
-    private func center(of region: VNFaceLandmarkRegion2D?) -> CGPoint? {
-        guard let points = region?.normalizedPoints, !points.isEmpty else {
+    private func center(
+        of region: VNFaceLandmarkRegion2D?
+    ) -> CGPoint? {
+        guard let points = region?.normalizedPoints,
+              !points.isEmpty else {
             return nil
         }
 
@@ -227,7 +244,9 @@ final class FaceViewController: UIViewController, AVCaptureVideoDataOutputSample
         )
     }
 
-    private func makeLandmarkTemplate(from face: VNFaceObservation) -> [Double]? {
+    private func makeLandmarkTemplate(
+        from face: VNFaceObservation
+    ) -> [Double]? {
         guard let landmarks = face.landmarks,
               let leftEye = center(of: landmarks.leftEye),
               let rightEye = center(of: landmarks.rightEye),
@@ -262,7 +281,7 @@ final class FaceViewController: UIViewController, AVCaptureVideoDataOutputSample
         return normalized(nose) + normalized(lips)
     }
 
-    // MARK: - Soft Success Sound
+    // MARK: Success Sound
 
     private func playSuccessEffects() {
         let feedback = UINotificationFeedbackGenerator()
@@ -331,12 +350,11 @@ final class FaceViewController: UIViewController, AVCaptureVideoDataOutputSample
             }
 
         } catch {
-            statusLabel.text =
-                "Could not play success sound: \(error.localizedDescription)"
+            statusLabel.text = "Could not play success sound."
         }
     }
 
-    // MARK: - Demo Lock Screen
+    // MARK: Demo Lock Screen
 
     private func showDemoLockScreen() {
         guard lockScreenView == nil else {
@@ -354,7 +372,6 @@ final class FaceViewController: UIViewController, AVCaptureVideoDataOutputSample
             blue: 0.10,
             alpha: 1
         )
-        overlay.isOpaque = true
         overlay.alpha = 0
 
         view.addSubview(overlay)
@@ -366,17 +383,14 @@ final class FaceViewController: UIViewController, AVCaptureVideoDataOutputSample
             overlay.bottomAnchor.constraint(equalTo: view.bottomAnchor)
         ])
 
-        view.layoutIfNeeded()
-        view.bringSubviewToFront(overlay)
-
         let dateLabel = UILabel()
         dateLabel.text = DateFormatter.localizedString(
             from: Date(),
             dateStyle: .full,
             timeStyle: .none
         )
-        dateLabel.textColor = UIColor.white.withAlphaComponent(0.85)
-        dateLabel.font = .systemFont(ofSize: 18, weight: .medium)
+        dateLabel.textColor = .white
+        dateLabel.font = .systemFont(ofSize: 18)
         dateLabel.textAlignment = .center
 
         let timeLabel = UILabel()
@@ -389,149 +403,38 @@ final class FaceViewController: UIViewController, AVCaptureVideoDataOutputSample
 
         let matchedLabel = UILabel()
         matchedLabel.text = "Face recognized ✓"
-        matchedLabel.textColor = UIColor(
-            red: 0.40,
-            green: 0.92,
-            blue: 0.66,
-            alpha: 1
+        matchedLabel.textColor = .systemGreen
+        matchedLabel.font = .systemFont(
+            ofSize: 19,
+            weight: .semibold
         )
-        matchedLabel.font = .systemFont(ofSize: 19, weight: .semibold)
         matchedLabel.textAlignment = .center
-
-        matchedLabel.layer.shadowColor = UIColor.systemGreen.cgColor
-        matchedLabel.layer.shadowRadius = 14
-        matchedLabel.layer.shadowOpacity = 0.8
-        matchedLabel.layer.shadowOffset = .zero
-        matchedLabel.transform = CGAffineTransform(scaleX: 0.85, y: 0.85)
-
-        let instructionLabel = UILabel()
-        instructionLabel.text = "Swipe up to open"
-        instructionLabel.textColor = .white
-        instructionLabel.font = .systemFont(ofSize: 16, weight: .medium)
-        instructionLabel.textAlignment = .center
-        instructionLabel.translatesAutoresizingMaskIntoConstraints = false
-
-        let indicator = UIView()
-        indicator.backgroundColor = .white
-        indicator.layer.cornerRadius = 2.5
-        indicator.translatesAutoresizingMaskIntoConstraints = false
 
         let stack = UIStackView(
             arrangedSubviews: [dateLabel, timeLabel, matchedLabel]
         )
         stack.axis = .vertical
-        stack.alignment = .fill
         stack.spacing = 12
         stack.translatesAutoresizingMaskIntoConstraints = false
 
         overlay.addSubview(stack)
-        overlay.addSubview(instructionLabel)
-        overlay.addSubview(indicator)
 
         NSLayoutConstraint.activate([
             stack.centerXAnchor.constraint(equalTo: overlay.centerXAnchor),
-            stack.centerYAnchor.constraint(
-                equalTo: overlay.centerYAnchor,
-                constant: -35
-            ),
-            stack.leadingAnchor.constraint(
-                equalTo: overlay.leadingAnchor,
-                constant: 24
-            ),
-            stack.trailingAnchor.constraint(
-                equalTo: overlay.trailingAnchor,
-                constant: -24
-            ),
-            instructionLabel.centerXAnchor.constraint(
-                equalTo: overlay.centerXAnchor
-            ),
-            instructionLabel.bottomAnchor.constraint(
-                equalTo: indicator.topAnchor,
-                constant: -18
-            ),
-            indicator.centerXAnchor.constraint(
-                equalTo: overlay.centerXAnchor
-            ),
-            indicator.bottomAnchor.constraint(
-                equalTo: overlay.safeAreaLayoutGuide.bottomAnchor,
-                constant: -12
-            ),
-            indicator.widthAnchor.constraint(equalToConstant: 135),
-            indicator.heightAnchor.constraint(equalToConstant: 5)
+            stack.centerYAnchor.constraint(equalTo: overlay.centerYAnchor),
+            stack.leadingAnchor.constraint(equalTo: overlay.leadingAnchor, constant: 24),
+            stack.trailingAnchor.constraint(equalTo: overlay.trailingAnchor, constant: -24)
         ])
 
-        let swipe = UIPanGestureRecognizer(
-            target: self,
-            action: #selector(handleLockSwipe(_:))
-        )
-        overlay.addGestureRecognizer(swipe)
-
         lockScreenView = overlay
-
         playSuccessEffects()
 
-        UIView.animate(
-            withDuration: 0.35,
-            animations: {
-                overlay.alpha = 1
-                matchedLabel.transform = CGAffineTransform(
-                    scaleX: 1.08,
-                    y: 1.08
-                )
-            },
-            completion: { _ in
-                UIView.animate(withDuration: 0.20) {
-                    matchedLabel.transform = .identity
-                }
-            }
-        )
-    }
-
-    @objc private func handleLockSwipe(_ gesture: UIPanGestureRecognizer) {
-        guard let overlay = lockScreenView else {
-            return
-        }
-
-        let translation = gesture.translation(in: overlay)
-
-        if gesture.state == .changed, translation.y < 0 {
-            overlay.transform = CGAffineTransform(
-                translationX: 0,
-                y: max(translation.y, -view.bounds.height)
-            )
-
-        } else if gesture.state == .ended {
-            let velocity = gesture.velocity(in: overlay).y
-
-            if translation.y < -90 || velocity < -500 {
-                UIView.animate(
-                    withDuration: 0.28,
-                    animations: {
-                        overlay.transform = CGAffineTransform(
-                            translationX: 0,
-                            y: -self.view.bounds.height
-                        )
-                        overlay.alpha = 0
-                    },
-                    completion: { _ in
-                        overlay.removeFromSuperview()
-                        self.lockScreenView = nil
-                        self.preview.isHidden = false
-                        self.previewLayer?.isHidden = false
-
-                        self.statusLabel.text =
-                            "Demo unlocked ✓\niOS lock screen remains unchanged."
-                    }
-                )
-            } else {
-                UIView.animate(withDuration: 0.22) {
-                    overlay.transform = .identity
-                }
-            }
+        UIView.animate(withDuration: 0.35) {
+            overlay.alpha = 1
         }
     }
 
-    // MARK: - Face Recognition
+    // MARK: Face Recognition
 
     func captureOutput(
         _ output: AVCaptureOutput,
@@ -547,37 +450,20 @@ final class FaceViewController: UIViewController, AVCaptureVideoDataOutputSample
 
         lastAnalysis = Date()
 
-        let orientations: [CGImagePropertyOrientation] = [
-            .leftMirrored, .rightMirrored, .up,
-            .down, .left, .right
-        ]
-
-        var currentTemplates: [[Double]] = []
-
         do {
-            for orientation in orientations {
-                let handler = VNImageRequestHandler(
-                    cvPixelBuffer: pixelBuffer,
-                    orientation: orientation
-                )
+            let handler = VNImageRequestHandler(
+                cvPixelBuffer: pixelBuffer,
+                orientation: .leftMirrored
+            )
 
-                let request = VNDetectFaceLandmarksRequest()
-                try handler.perform([request])
+            let request = VNDetectFaceLandmarksRequest()
+            try handler.perform([request])
 
-                guard let face = request.results?.first,
-                      let template = makeLandmarkTemplate(from: face)
-                else {
-                    continue
-                }
-
-                currentTemplates.append(template)
-                break
-            }
-
-            guard let current = currentTemplates.first else {
+            guard let face = request.results?.first,
+                  let current = makeLandmarkTemplate(from: face)
+            else {
                 DispatchQueue.main.async {
-                    self.statusLabel.text =
-                        "No usable face landmarks. Center your full face and improve lighting."
+                    self.statusLabel.text = "No usable face found."
                 }
                 return
             }
@@ -586,12 +472,11 @@ final class FaceViewController: UIViewController, AVCaptureVideoDataOutputSample
                 enrollmentSamples.append(current)
                 enrollmentFrameCount += 1
 
-                let frameCount = enrollmentFrameCount
+                let count = enrollmentFrameCount
 
-                if frameCount < 5 {
+                if count < 5 {
                     DispatchQueue.main.async {
-                        self.statusLabel.text =
-                            "Hold still while landmarks are captured… (\(frameCount + 1)/5)"
+                        self.statusLabel.text = "Capturing face… (\(count + 1)/5)"
                     }
                     return
                 }
@@ -605,15 +490,13 @@ final class FaceViewController: UIViewController, AVCaptureVideoDataOutputSample
 
                 try data.write(to: templateURL, options: .atomic)
 
-                let savedCount = enrollmentSamples.count
                 enrollmentSamples.removeAll()
                 enrollmentFrameCount = 0
                 isEnrolling = false
 
                 DispatchQueue.main.async {
                     self.recognizeButton.isEnabled = true
-                    self.statusLabel.text =
-                        "Face landmarks enrolled (\(savedCount) samples). Tap Recognize me to test."
+                    self.statusLabel.text = "Face enrolled successfully."
                 }
 
             } else if isRecognizing {
@@ -625,11 +508,9 @@ final class FaceViewController: UIViewController, AVCaptureVideoDataOutputSample
                 )
 
                 guard let first = savedSamples.first,
-                      first.count == current.count
-                else {
+                      first.count == current.count else {
                     DispatchQueue.main.async {
-                        self.statusLabel.text =
-                            "Saved template format is old or invalid. Enroll your face again."
+                        self.statusLabel.text = "Enroll your face again."
                     }
                     return
                 }
@@ -649,18 +530,16 @@ final class FaceViewController: UIViewController, AVCaptureVideoDataOutputSample
                     )
                 }
 
-                let demoLimit = 0.12
-
-                if bestDistance < demoLimit {
+                if bestDistance < 0.12 {
                     isRecognizing = false
 
                     DispatchQueue.main.async {
+                        self.sendRecognitionNotification()
                         self.showDemoLockScreen()
                     }
                 } else {
                     DispatchQueue.main.async {
-                        self.statusLabel.text =
-                            "Landmarks not matched. Distance: \(String(format: "%.4f", bestDistance)) / demo limit \(String(format: "%.2f", demoLimit)). Samples: \(savedSamples.count). Try again in steady, even lighting."
+                        self.statusLabel.text = "Face not matched. Try again."
                     }
                 }
             }
@@ -668,16 +547,27 @@ final class FaceViewController: UIViewController, AVCaptureVideoDataOutputSample
         } catch {
             DispatchQueue.main.async {
                 self.statusLabel.text =
-                    "Landmark recognition error: \(error.localizedDescription)"
+                    "Recognition error: \(error.localizedDescription)"
             }
         }
     }
+
+    // MARK: SpringBoard Notification
+
+    private func sendRecognitionNotification() {
+        CFNotificationCenterPostNotification(
+            CFNotificationCenterGetDarwinNotifyCenter(),
+            CFNotificationName("com.faceunlock.recognized" as CFString),
+            nil,
+            nil,
+            true
+        )
+    }
 }
 
-// MARK: - Soft Original Success Tone Generator
+// MARK: Original Success Tone
 
 private final class SuccessToneState {
-
     private let sampleRate: Double
     private var frame: Int = 0
 
@@ -686,7 +576,6 @@ private final class SuccessToneState {
     }
 
     func nextSample() -> Float {
-
         let time = Double(frame) / sampleRate
         let duration = 0.72
 
@@ -704,31 +593,18 @@ private final class SuccessToneState {
         var sample = 0.0
 
         for (frequency, start) in frequencies {
-
             let localTime = time - start
 
             if localTime >= 0 && localTime < 0.42 {
-
                 let attack = min(1.0, localTime / 0.025)
-
-                let release = min(
-                    1.0,
-                    (0.42 - localTime) / 0.16
-                )
-
-                let envelope = attack * release
-
+                let release = min(1.0, (0.42 - localTime) / 0.16)
                 sample += sin(
                     2.0 * Double.pi * frequency * localTime
-                ) * 0.12 * envelope
+                ) * 0.12 * attack * release
             }
         }
 
-        let fadeOut = min(
-            1.0,
-            max(0.0, (duration - time) / 0.12)
-        )
-
+        let fadeOut = min(1.0, max(0.0, (duration - time) / 0.12))
         frame += 1
 
         return Float(sample * fadeOut)
