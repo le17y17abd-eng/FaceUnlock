@@ -1,0 +1,9 @@
+Package: com.faceunlock.springboard
+Name: FaceUnlockSpringBoard
+Version: 0.1.0
+Architecture: iphoneos-arm64
+Description: FaceUnlock visual recognition indicator for SpringBoard.
+Maintainer: FaceUnlock
+Author: FaceUnlock
+Section: Tweaks
+Depends: firmware (>= 15.0), ellekit
