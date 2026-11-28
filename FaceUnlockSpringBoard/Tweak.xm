@@ -10,6 +10,8 @@ static int faceUnlockRecognizedToken = 0;
 static int screenLitToken = 0;
 static int screenBlankedToken = 0;
 
+static void ShowFaceUnlockBanner(NSString *message);
+
 static void FaceUnlockDarwinEvent(
     CFNotificationCenterRef center,
     void *observer,
