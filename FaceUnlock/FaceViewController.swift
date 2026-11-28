@@ -184,6 +184,8 @@ final class FaceViewController: UIViewController,
             self.session.addOutput(output)
             self.session.commitConfiguration()
 
+            self.session.startRunning()
+
             DispatchQueue.main.async {
                 let layer = AVCaptureVideoPreviewLayer(
                     session: self.session
@@ -192,10 +194,14 @@ final class FaceViewController: UIViewController,
                 layer.frame = self.preview.bounds
                 self.preview.layer.addSublayer(layer)
                 self.previewLayer = layer
-                self.statusLabel.text = "Camera ready. Enroll your face first."
-            }
 
-            self.session.startRunning()
+                if FileManager.default.fileExists(atPath: self.templateURL.path) {
+                    self.recognizeButton.isEnabled = true
+                    self.recognize()
+                } else {
+                    self.statusLabel.text = "Camera ready. Enroll your face first."
+                }
+            }
         }
     }
 
