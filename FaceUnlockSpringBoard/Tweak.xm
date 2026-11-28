@@ -1,6 +1,7 @@
 #import <UIKit/UIKit.h>
 #import <Foundation/Foundation.h>
 #import <CoreFoundation/CoreFoundation.h>
+#import <notify.h>
 
 static UIWindow *faceUnlockWindow = nil;
 
@@ -52,25 +53,17 @@ static void ShowFaceUnlockBanner(NSString *message) {
     });
 }
 
-static void FaceUnlockNotification(
-    CFNotificationCenterRef center,
-    void *observer,
-    CFStringRef name,
-    const void *object,
-    CFDictionaryRef userInfo
-) {
-    ShowFaceUnlockBanner(@"Face recognized ✓");
-}
 
 %ctor {
-    // Listen using the same Darwin notification center used by the app.
-    CFNotificationCenterAddObserver(
-        CFNotificationCenterGetDarwinNotifyCenter(),
-        NULL,
-        FaceUnlockNotification,
-        CFSTR("com.faceunlock.recognized"),
-        NULL,
-        CFNotificationSuspensionBehaviorDeliverImmediately
+    // Listen for the libnotify signal posted by the app.
+    int token = 0;
+    notify_register_dispatch(
+        "com.faceunlock.recognized",
+        &token,
+        dispatch_get_main_queue(),
+        ^(int callbackToken) {
+            ShowFaceUnlockBanner(@"Face recognized ✓");
+        }
     );
 
     // Diagnostic: confirms that SpringBoard loaded this tweak.
