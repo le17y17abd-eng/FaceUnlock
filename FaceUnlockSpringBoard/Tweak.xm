@@ -2,8 +2,67 @@
 #import <Foundation/Foundation.h>
 #import <CoreFoundation/CoreFoundation.h>
 #import <notify.h>
+#import <objc/message.h>
 
 static UIWindow *faceUnlockWindow = nil;
+static UIWindow *faceUnlockButtonWindow = nil;
+
+static void LaunchFaceUnlockFromButton(void) {
+    Class workspaceClass = NSClassFromString(@"LSApplicationWorkspace");
+    SEL defaultSelector = NSSelectorFromString(@"defaultWorkspace");
+    SEL openSelector = NSSelectorFromString(@"openApplicationWithBundleID:");
+    if (workspaceClass == Nil || ![workspaceClass respondsToSelector:defaultSelector]) return;
+    id (*sendClassMessage)(id, SEL) = (id (*)(id, SEL))objc_msgSend;
+    id workspace = sendClassMessage(workspaceClass, defaultSelector);
+    if (workspace == nil || ![workspace respondsToSelector:openSelector]) return;
+    BOOL (*sendObjectMessage)(id, SEL, id) = (BOOL (*)(id, SEL, id))objc_msgSend;
+    sendObjectMessage(workspace, openSelector, @"com.le17y17abd.FaceUnlock");
+}
+
+static void ShowFaceUnlockButton(void) {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (faceUnlockButtonWindow == nil) {
+            CGRect frame = CGRectMake((UIScreen.mainScreen.bounds.size.width - 156) / 2.0,
+                                      UIScreen.mainScreen.bounds.size.height - 112,
+                                      156, 48);
+            faceUnlockButtonWindow = [[UIWindow alloc] initWithFrame:frame];
+            faceUnlockButtonWindow.windowLevel = UIWindowLevelAlert + 2;
+            faceUnlockButtonWindow.backgroundColor = UIColor.clearColor;
+            UIViewController *controller = [[UIViewController alloc] init];
+            controller.view.backgroundColor = UIColor.clearColor;
+            faceUnlockButtonWindow.rootViewController = controller;
+
+            UIButton *button = [UIButton buttonWithType:UIButtonTypeSystem];
+            button.frame = controller.view.bounds;
+            button.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+            button.backgroundColor = [UIColor colorWithWhite:0.12 alpha:0.94];
+            button.layer.cornerRadius = 12;
+            button.layer.borderWidth = 1;
+            button.layer.borderColor = [UIColor colorWithWhite:0.85 alpha:0.8].CGColor;
+            [button setTitle:@" FaceUnlock" forState:UIControlStateNormal];
+            [button setImage:[UIImage systemImageNamed:@"faceid"] forState:UIControlStateNormal];
+            button.tintColor = UIColor.whiteColor;
+            [button setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
+            button.titleLabel.font = [UIFont systemFontOfSize:15 weight:UIFontWeightSemibold];
+            faceUnlockButtonHandler = [[FaceUnlockButtonHandler alloc] init];
+            [button addTarget:faceUnlockButtonHandler action:@selector(faceUnlockButtonPressed) forControlEvents:UIControlEventTouchUpInside];
+            [controller.view addSubview:button];
+        }
+        faceUnlockButtonWindow.hidden = NO;
+    });
+}
+
+@interface FaceUnlockButtonHandler : NSObject
+- (void)faceUnlockButtonPressed;
+@end
+
+@implementation FaceUnlockButtonHandler
+- (void)faceUnlockButtonPressed {
+    LaunchFaceUnlockFromButton();
+}
+@end
+
+static FaceUnlockButtonHandler *faceUnlockButtonHandler = nil;
 
 static void ShowFaceUnlockBanner(NSString *message) {
     dispatch_async(dispatch_get_main_queue(), ^{
@@ -68,6 +127,7 @@ static void ShowFaceUnlockBanner(NSString *message) {
     %orig;
     if (source == 3) {
         ShowFaceUnlockBanner(@"Screen wake detected");
+        ShowFaceUnlockButton();
     }
 }
 
