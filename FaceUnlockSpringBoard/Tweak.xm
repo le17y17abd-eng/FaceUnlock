@@ -1,24 +1,20 @@
-
 #import <UIKit/UIKit.h>
 #import <Foundation/Foundation.h>
-#import <CoreFoundation/CoreFoundation.h>
+#import <notify.h>
 
 static UIWindow *faceUnlockWindow = nil;
+static int faceUnlockNotifyToken = 0;
 
 static void ShowFaceUnlockBanner(NSString *message) {
     dispatch_async(dispatch_get_main_queue(), ^{
-
         if (faceUnlockWindow == nil) {
             faceUnlockWindow = [[UIWindow alloc]
                 initWithFrame:[UIScreen mainScreen].bounds];
-
             faceUnlockWindow.windowLevel = UIWindowLevelAlert + 1;
             faceUnlockWindow.backgroundColor = UIColor.clearColor;
             faceUnlockWindow.userInteractionEnabled = NO;
 
-            UIViewController *controller =
-                [[UIViewController alloc] init];
-
+            UIViewController *controller = [[UIViewController alloc] init];
             controller.view.backgroundColor = UIColor.clearColor;
             faceUnlockWindow.rootViewController = controller;
         }
@@ -31,19 +27,10 @@ static void ShowFaceUnlockBanner(NSString *message) {
         label.textColor = UIColor.whiteColor;
         label.textAlignment = NSTextAlignmentCenter;
         label.font = [UIFont systemFontOfSize:19 weight:UIFontWeightSemibold];
-        label.backgroundColor = [UIColor colorWithRed:0.05
-                                                 green:0.35
-                                                  blue:0.22
-                                                 alpha:0.95];
+        label.backgroundColor = [UIColor colorWithRed:0.05 green:0.35 blue:0.22 alpha:0.95];
         label.layer.cornerRadius = 18;
         label.clipsToBounds = YES;
-
-        label.frame = CGRectMake(
-            25,
-            85,
-            UIScreen.mainScreen.bounds.size.width - 50,
-            55
-        );
+        label.frame = CGRectMake(25, 85, UIScreen.mainScreen.bounds.size.width - 50, 55);
 
         [container addSubview:label];
         faceUnlockWindow.hidden = NO;
@@ -54,8 +41,7 @@ static void ShowFaceUnlockBanner(NSString *message) {
         }];
 
         dispatch_after(
-            dispatch_time(DISPATCH_TIME_NOW,
-                          (int64_t)(2.5 * NSEC_PER_SEC)),
+            dispatch_time(DISPATCH_TIME_NOW, (int64_t)(2.5 * NSEC_PER_SEC)),
             dispatch_get_main_queue(), ^{
                 [UIView animateWithDuration:0.3 animations:^{
                     faceUnlockWindow.alpha = 0;
@@ -67,24 +53,15 @@ static void ShowFaceUnlockBanner(NSString *message) {
     });
 }
 
-static void FaceUnlockNotification(
-    CFNotificationCenterRef center,
-    void *observer,
-    CFStringRef name,
-    const void *object,
-    CFDictionaryRef userInfo
-) {
-    ShowFaceUnlockBanner(@"Face recognized ✓");
-}
-
 %ctor {
-    CFNotificationCenterAddObserver(
-        CFNotificationCenterGetDarwinNotifyCenter(),
-        NULL,
-        FaceUnlockNotification,
-        CFSTR("com.faceunlock.recognized"),
-        NULL,
-        CFNotificationSuspensionBehaviorDeliverImmediately
+    // Listen for the app's cross-process Darwin notification.
+    notify_register_dispatch(
+        "com.faceunlock.recognized",
+        &faceUnlockNotifyToken,
+        dispatch_get_main_queue(),
+        ^(int token) {
+            ShowFaceUnlockBanner(@"Face recognized ✓");
+        }
     );
 
     // Temporary diagnostic: confirms that SpringBoard loaded this tweak.
