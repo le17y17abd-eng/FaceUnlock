@@ -5,7 +5,7 @@
 
 static UIWindow *faceUnlockWindow = nil;
 
-static void ShowFaceUnlockSuccess(void) {
+static void ShowFaceUnlockBanner(NSString *message) {
     dispatch_async(dispatch_get_main_queue(), ^{
 
         if (faceUnlockWindow == nil) {
@@ -27,7 +27,7 @@ static void ShowFaceUnlockSuccess(void) {
         [container.subviews makeObjectsPerformSelector:@selector(removeFromSuperview)];
 
         UILabel *label = [[UILabel alloc] init];
-        label.text = @"Face recognized ✓";
+        label.text = message;
         label.textColor = UIColor.whiteColor;
         label.textAlignment = NSTextAlignmentCenter;
         label.font = [UIFont systemFontOfSize:19 weight:UIFontWeightSemibold];
@@ -74,7 +74,7 @@ static void FaceUnlockNotification(
     const void *object,
     CFDictionaryRef userInfo
 ) {
-    ShowFaceUnlockSuccess();
+    ShowFaceUnlockBanner(@"Face recognized ✓");
 }
 
 %ctor {
@@ -85,5 +85,13 @@ static void FaceUnlockNotification(
         CFSTR("com.faceunlock.recognized"),
         NULL,
         CFNotificationSuspensionBehaviorDeliverImmediately
+    );
+
+    // Temporary diagnostic: confirms that SpringBoard loaded this tweak.
+    dispatch_after(
+        dispatch_time(DISPATCH_TIME_NOW, (int64_t)(5 * NSEC_PER_SEC)),
+        dispatch_get_main_queue(), ^{
+            ShowFaceUnlockBanner(@"FaceUnlock tweak active");
+        }
     );
 }
