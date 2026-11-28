@@ -28,11 +28,14 @@ workflows:
     scripts:
       - name: Install Theos build dependencies
         script: |
-          brew install ldid xz
-          bash -c "$(curl -fsSL https://raw.githubusercontent.com/theos/theos/master/bin/install-theos)"
+          brew install ldid xz dpkg
+          rm -rf "$THEOS"
+          git clone --recursive https://github.com/theos/theos.git "$THEOS"
+          git clone https://github.com/theos/sdks.git "$THEOS/sdks"
+          test -d "$THEOS/sdks/iPhoneOS15.6.sdk"
       - name: Build rootless SpringBoard package
         script: |
-          export THEOS="$HOME/theos"
+          export THEOS="/Users/builder/theos"
           cd FaceUnlockSpringBoard
           make clean package TARGET=iphone:clang:latest:15.0
           mkdir -p ../build
