@@ -10,6 +10,18 @@ static int faceUnlockRecognizedToken = 0;
 static int screenLitToken = 0;
 static int screenBlankedToken = 0;
 
+static void FaceUnlockDarwinEvent(
+    CFNotificationCenterRef center,
+    void *observer,
+    CFStringRef name,
+    const void *object,
+    CFDictionaryRef userInfo
+) {
+    if (CFStringCompare(name, CFSTR("com.apple.springboard.hasLitScreen"), 0) == kCFCompareEqualTo) {
+        ShowFaceUnlockBanner(@"Screen wake detected");
+    }
+}
+
 static void ShowFaceUnlockBanner(NSString *message) {
     dispatch_async(dispatch_get_main_queue(), ^{
         if (faceUnlockWindow == nil) {
@@ -88,6 +100,17 @@ static void ShowFaceUnlockBanner(NSString *message) {
         ^(int callbackToken) {
             // Screen-off event observed; no UI is shown while blanked.
         }
+    );
+
+    // Also observe SpringBoard's Darwin screen-state notifications.
+    // This is a diagnostic only; it does not access the camera.
+    CFNotificationCenterAddObserver(
+        CFNotificationCenterGetDarwinNotifyCenter(),
+        NULL,
+        FaceUnlockDarwinEvent,
+        CFSTR("com.apple.springboard.hasLitScreen"),
+        NULL,
+        CFNotificationSuspensionBehaviorDeliverImmediately
     );
 
     // Diagnostic: confirms that SpringBoard loaded this tweak.
